@@ -11,6 +11,10 @@ const publicRoutes = ["/login", "/signup"];
 // pour une lectrice connectée (aucune redirection vers l'accueil).
 const isSharedProfile = (pathname: string) => pathname.startsWith("/p/");
 
+// Pages légales : lisibles par tout le monde, connectée ou non, sans redirection.
+export const LEGAL_ROUTES = ["/mentions-legales", "/confidentialite", "/cookies"];
+const isOpenPage = (pathname: string) => isSharedProfile(pathname) || LEGAL_ROUTES.includes(pathname);
+
 export function AuthGuard({ children }: { children: React.ReactNode }) {
   const { user, loading } = useUser();
   const router = useRouter();
@@ -18,7 +22,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!loading) {
-      if (!user && !publicRoutes.includes(pathname) && !isSharedProfile(pathname)) {
+      if (!user && !publicRoutes.includes(pathname) && !isOpenPage(pathname)) {
         console.log("LISORIA AuthGuard: Pas d'utilisateur, redirection vers /login");
         router.replace("/login");
       } else if (user && publicRoutes.includes(pathname)) {
@@ -40,7 +44,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   }
 
   // Permettre l'accès aux pages publiques si déconnecté
-  if (!user && (publicRoutes.includes(pathname) || isSharedProfile(pathname))) {
+  if (!user && (publicRoutes.includes(pathname) || isOpenPage(pathname))) {
     return <>{children}</>;
   }
 

@@ -58,8 +58,7 @@ export async function fetchCover(url: string): Promise<string | null> {
 
 /* ---------- polices embarquées ---------- */
 
-// html-to-image ne sait pas lire la feuille de style Google Fonts (accès
-// refusé) et, sans police embarquée, la capture retombe sur une police
+// html-to-image ne sait pas relire les polices de la page et, sans police embarquée, la capture retombe sur une police
 // par défaut. On construit donc nous-mêmes le CSS des polices (sous-ensemble
 // latin) avec les fichiers en data URI, avec un délai maximal par requête
 // pour qu'une connexion lente ne bloque jamais l'export.
@@ -79,17 +78,17 @@ export function getFontEmbedCSS(): Promise<string> {
   if (fontCssPromise) return fontCssPromise;
   fontCssPromise = (async () => {
     try {
-      const link = document.querySelector<HTMLLinkElement>('link[href*="fonts.googleapis.com/css"]');
+      const link = document.querySelector<HTMLLinkElement>('link[href$="/fonts/fonts.css"]');
       if (!link) return "";
       const css = await (await fetchWithTimeout(link.href)).text();
       const blocks = Array.from(css.matchAll(/\/\*\s*([\w-]+)\s*\*\/\s*(@font-face\s*\{[^}]*\})/g)).filter((m) => m[1] === "latin");
       const out = await Promise.all(
         blocks.map(async (m) => {
           let block = m[2];
-          const urls = Array.from(block.matchAll(/url\((https:[^)]+)\)/g));
+          const urls = Array.from(block.matchAll(/url\(([^)]+)\)/g));
           for (const u of urls) {
             try {
-              const res = await fetchWithTimeout(u[1]);
+              const res = await fetchWithTimeout(new URL(u[1], link.href).href);
               block = block.replace(u[1], await blobToDataUri(await res.blob()));
             } catch {
               return "";

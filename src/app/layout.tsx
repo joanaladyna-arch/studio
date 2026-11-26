@@ -13,6 +13,7 @@ import { AdminModeBar } from "@/components/admin-mode-bar";
 import { ThemeBackgroundLayer } from "@/components/theme-background-layer";
 import { SeasonalPageDecoration } from "@/components/seasonal-page-decoration";
 import { PublicProfileSync } from "@/components/public-profile-sync";
+import { LegalFooter } from "@/components/legal-footer";
 
 export default function RootLayout({
   children,
@@ -50,14 +51,15 @@ export default function RootLayout({
         <link rel="apple-touch-icon" href="/apple-touch-icon-v4.png" />
         <link rel="icon" type="image/png" href="/brand/saison/plume.png" />
         
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,400;1,9..144,500;1,9..144,600;1,9..144,700&family=Work+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+        {/* Polices hébergées sur Lisoria (public/fonts) : aucune requête vers Google Fonts. */}
+        <link rel="preload" href="/fonts/fraunces-normal-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/work-sans-normal-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="stylesheet" href="/fonts/fonts.css" />
       </head>
       <body className="font-body antialiased bg-background text-foreground min-h-[100dvh] overflow-x-hidden relative flex flex-col">
         <FirebaseClientProvider>
           <ThemeBackgroundLayer />
-          <div className="fixed inset-0 pointer-events-none opacity-20 mix-blend-overlay z-[60] bg-[url('https://www.transparenttextures.com/patterns/natural-paper.png')]" />
+          <div className="fixed inset-0 pointer-events-none opacity-20 mix-blend-overlay z-[60] paper-grain" />
           
           {showSplash ? (
             <SplashScreen onFinish={handleSplashFinish} />
@@ -69,7 +71,8 @@ export default function RootLayout({
                 <Navigation />
                 <AdminModeBar />
                 <main className="flex-1 max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-36 md:pt-28 md:pb-16 w-full" style={{ paddingBottom: "calc(10rem + env(safe-area-inset-bottom, 0px))" }}>
-                  {children}
+                  <div>{children}</div>
+                  <LegalFooter />
                 </main>
               </AdminModeProvider>
             </AuthGuard>

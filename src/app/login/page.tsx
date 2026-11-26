@@ -271,6 +271,12 @@ export default function LoginPage() {
               <span key={`text-${variant}`}>{seasonLine(season, variant).text}</span>
             </p>
           )}
+          <p className="ls-legal ls-stagger" style={stagger(9)}>
+            En continuant, vous confirmez avoir 15 ans ou plus et avoir pris connaissance de la{" "}
+            <Link href="/confidentialite">politique de confidentialité</Link>.
+            <br />
+            <Link href="/mentions-legales">Mentions légales</Link> · <Link href="/confidentialite">Confidentialité</Link> · <Link href="/cookies">Cookies</Link>
+          </p>
         </section>
       )}
     </LoginScene>

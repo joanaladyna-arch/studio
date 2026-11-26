@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { LEGAL_ROUTES } from "@/components/auth-guard";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
@@ -129,6 +130,7 @@ export function Navigation() {
   };
 
   if (pathname === "/login" || pathname === "/signup" || pathname.startsWith("/p/")) return null;
+  if (!user && LEGAL_ROUTES.includes(pathname)) return null;
 
   return (
     <>

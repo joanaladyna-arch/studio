@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFirestore, useUser } from "@/firebase";
 import {
-  collection, query, where, orderBy, limit, onSnapshot, type Query,
+  collection, query, where, limit, onSnapshot, type Query,
   doc, updateDoc, writeBatch, arrayUnion,
 } from "firebase/firestore";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
@@ -103,11 +103,11 @@ export function NotificationBell() {
       );
     };
     const unsubPersonal = listen(
-      query(collection(db, "notifications"), where("targetUid", "==", user.uid), orderBy("createdAt", "desc"), limit(30)),
+      query(collection(db, "notifications"), where("targetUid", "==", user.uid), limit(100)),
       setPersonal, "Personal"
     );
     const unsubBroadcast = listen(
-      query(collection(db, "notifications"), where("broadcast", "==", true), orderBy("createdAt", "desc"), limit(30)),
+      query(collection(db, "notifications"), where("broadcast", "==", true), limit(100)),
       setBroadcast, "Broadcast"
     );
     return () => { unsubPersonal(); unsubBroadcast(); };

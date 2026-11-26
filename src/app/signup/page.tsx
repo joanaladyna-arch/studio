@@ -132,6 +132,11 @@ export default function SignupPage() {
               <Button type="submit" className="w-full h-12 rounded-2xl bg-primary hover:bg-primary/90" disabled={loading}>
                 {loading ? "Création du carnet..." : "Créer mon compte"}
               </Button>
+              <p className="text-center text-xs leading-relaxed text-muted-foreground">
+                En créant un compte, vous confirmez avoir 15 ans ou plus et avoir pris connaissance de la{" "}
+                <Link href="/confidentialite" className="underline underline-offset-2 hover:text-primary">politique de confidentialité</Link>{" "}
+                et des <Link href="/mentions-legales" className="underline underline-offset-2 hover:text-primary">mentions légales</Link>.
+              </p>
             </form>
           )}
         </CardContent>
