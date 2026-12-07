@@ -1,188 +1,182 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+import { collection, doc, addDoc, deleteDoc, orderBy, query, serverTimestamp, updateDoc } from "firebase/firestore";
 import { useAmbientDark } from "@/hooks/use-ambient-dark";
 import { useUser, useFirestore, useCollection } from "@/firebase";
-import { collection, doc, addDoc, deleteDoc, orderBy, query, serverTimestamp } from "firebase/firestore";
-import { ArrowLeft, Cloud, FileDown, Plus, Loader2, X } from "lucide-react";
+import { NuageBoard, CLOUD_COLORS } from "@/components/journal/nuage-board";
+import { exactKey, looseKey, findDuplicates, type CloudWord } from "@/lib/nuage";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import Link from "next/link";
 
-const CLOUD_COLORS = ["#C07A40","#8A72C7","#7BAA6A","#5496B6","#E07098","#F0845A","#F5C400","#B06030","#5B8DD9","#E8A838"];
+type Lookup = { definition: { nature: string; text: string } | null; suggestion: string | null };
+
+/** `undefined` : le Wiktionnaire n'a pas répondu, on réessaiera. */
+async function fetchDefinition(word: string): Promise<Lookup | undefined> {
+  try {
+    const res = await fetch(`/api/definition?mot=${encodeURIComponent(word)}`);
+    if (!res.ok) return undefined;
+    const data = await res.json();
+    return { definition: data.definition ?? null, suggestion: data.suggestion ?? null };
+  } catch {
+    return undefined;
+  }
+}
+
+const tidy = (typed: string) => typed.replace(/\s+/g, " ").trim().toLowerCase();
+
+/** Champs à enregistrer d'après la réponse du Wiktionnaire. */
+const fields = (found: Lookup) => ({
+  looked: true,
+  def: found.definition?.text || "",
+  nature: found.definition?.nature || "",
+  suggestion: found.suggestion || "",
+});
 
 export function NuageView({ embedded = false }: { embedded?: boolean }) {
   const { user } = useUser();
   const db = useFirestore();
   const { toast } = useToast();
   const isAmbientDark = useAmbientDark();
-  const cloudRef = useRef<HTMLDivElement>(null);
 
-  const [wordInput, setWordInput]     = useState("");
-  const [isAdding, setIsAdding]       = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
-
-  // Mots ajoutés manuellement uniquement
-  const manualQuery = useMemo(() => {
+  const wordsQuery = useMemo(() => {
     if (!db || !user) return null;
     return query(collection(db, "users", user.uid, "nuageWords"), orderBy("addedAt", "desc"));
   }, [db, user]);
-  const { data: manualWords = [] } = useCollection(manualQuery);
+  const { data = [], loading } = useCollection(wordsQuery);
+  const words = data as unknown as CloudWord[];
 
-  // Taille proportionnelle à l'ordre d'ajout (les premiers = plus gros)
-  const total = manualWords.length;
-  const getSize = (index: number) => {
-    if (total <= 1) return 32;
-    const ratio = 1 - (index / (total - 1)) * 0.6; // 100% → 40%
-    return Math.round(14 + ratio * 34); // 14px → 48px
+  const ref = (id: string) => doc(db!, "users", user!.uid, "nuageWords", id);
+
+  // Les mots déjà enregistrés reçoivent leur définition, un par un.
+  const asked = useRef(new Set<string>());
+  const [lookupRound, setLookupRound] = useState(0);
+  const busy = useRef(false);
+  useEffect(() => {
+    if (!db || !user || loading || busy.current) return;
+    const next = words.find((w) => !w.looked && !asked.current.has(w.id));
+    if (!next) return;
+    busy.current = true;
+    asked.current.add(next.id);
+    (async () => {
+      const found = await fetchDefinition(next.word);
+      if (found) {
+        await updateDoc(ref(next.id), next.mine ? { looked: true } : fields(found)).catch(() => {});
+      }
+      busy.current = false;
+      setLookupRound((n) => n + 1);
+    })();
+  }, [db, user, loading, words, lookupRound]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Doublons : retirés dès qu'ils sont repérés, avec un message qui les nomme.
+  const removed = useRef(new Set<string>());
+  useEffect(() => {
+    if (!db || !user || loading) return;
+    const duplicates = findDuplicates(words).filter((d) => !removed.current.has(d.remove.id));
+    if (duplicates.length === 0) return;
+    duplicates.forEach(({ remove }) => {
+      removed.current.add(remove.id);
+      deleteDoc(ref(remove.id)).catch(() => {});
+    });
+    const names = duplicates.map((d) => d.remove.word).join(", ");
+    toast({ title: duplicates.length > 1 ? "Doublons retirés" : "Doublon retiré", description: names });
+  }, [db, user, loading, words]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const markExisting = (w: CloudWord) => {
+    updateDoc(ref(w.id), { again: true }).catch(() => {});
+    return w.id;
   };
 
-  // ── Ajouter un mot ────────────────────────────────────────────────────
-  const addWord = async () => {
-    const word = wordInput.trim().toLowerCase();
-    if (!word || !db || !user) return;
-    if ((manualWords as any[]).some((m: any) => m.word === word)) {
-      toast({ title: `"${word}" est déjà dans ton nuage` }); return;
-    }
-    setIsAdding(true);
+  const handleAdd = async (typed: string) => {
+    if (!db || !user) return null;
+    const word = tidy(typed);
+    const same = words.find((w) => exactKey(w.word) === exactKey(word));
+    if (same) return markExisting(same);
+
+    const found = await fetchDefinition(word);
+    // Variante sans accent d'un mot déjà là, et sans définition propre : c'est le même mot.
+    const variant = words.find((w) => looseKey(w.word) === looseKey(word));
+    if (variant && found && !found.definition) return markExisting(variant);
+
+    const data: Record<string, unknown> = {
+      word,
+      color: CLOUD_COLORS[words.length % CLOUD_COLORS.length],
+      addedAt: serverTimestamp(),
+    };
+    if (found) Object.assign(data, fields(found));
     try {
-      await addDoc(collection(db, "users", user.uid, "nuageWords"), {
-        word,
-        color: CLOUD_COLORS[manualWords.length % CLOUD_COLORS.length],
-        addedAt: serverTimestamp(),
-      });
-      setWordInput("");
-      toast({ title: `"${word}" ajouté` });
+      const added = await addDoc(collection(db, "users", user.uid, "nuageWords"), data);
+      return added.id;
     } catch {
       toast({ variant: "destructive", title: "Erreur d'ajout" });
-    } finally {
-      setIsAdding(false);
+      return null;
     }
   };
 
-  // ── Supprimer un mot ──────────────────────────────────────────────────
-  const deleteWord = async (id: string, word: string) => {
+  /** Corrige l'orthographe d'un mot et va chercher sa définition. */
+  const handleRename = async (w: CloudWord, typed: string) => {
+    if (!db || !user) return null;
+    const word = tidy(typed);
+    if (!word || word === w.word) return w.id;
+    const other = words.find((x) => x.id !== w.id && exactKey(x.word) === exactKey(word));
+    try {
+      if (other) {
+        await deleteDoc(ref(w.id));
+        return markExisting(other);
+      }
+      const found = await fetchDefinition(word);
+      // La définition écrite par la lectrice est conservée.
+      const next = w.mine
+        ? { word, wiki: found?.definition?.text || "", nature: "", suggestion: "" }
+        : { word, wiki: "", ...(found ? fields(found) : { looked: false, def: "", nature: "", suggestion: "" }) };
+      await updateDoc(ref(w.id), next);
+      return w.id;
+    } catch {
+      toast({ variant: "destructive", title: "Correction impossible" });
+      return null;
+    }
+  };
+
+  /** La lectrice préfère son orthographe : plus de proposition. */
+  const handleKeep = (w: CloudWord) => {
+    if (!db || !user) return;
+    updateDoc(ref(w.id), { suggestion: "" }).catch(() => {});
+  };
+
+  const handleRemove = async (w: CloudWord) => {
     if (!db || !user) return;
     try {
-      await deleteDoc(doc(db, "users", user.uid, "nuageWords", id));
-      toast({ title: `"${word}" retiré` });
+      await deleteDoc(ref(w.id));
+      toast({ title: `"${w.word}" retiré` });
     } catch {
       toast({ variant: "destructive", title: "Erreur" });
     }
   };
 
-  // ── Export PDF ────────────────────────────────────────────────────────
-  const exportPDF = async () => {
-    if (!cloudRef.current || manualWords.length === 0) {
-      toast({ title: "Aucun mot dans le nuage" }); return;
-    }
-    setIsExporting(true);
-    try {
-      const { toPng } = await import("html-to-image");
-      const { jsPDF } = await import("jspdf");
-      const imgData = await toPng(cloudRef.current, { pixelRatio: 2 });
-      const doc = new (jsPDF as any)("landscape", "mm", "a4");
-      doc.setFontSize(20); doc.setFont("helvetica", "bold");
-      doc.text("Mon Nuage des Mots", 20, 18);
-      doc.setFontSize(9); doc.setFont("helvetica", "normal");
-      doc.text(`Lisoria — ${new Date().toLocaleDateString("fr-FR")} — ${manualWords.length} mots`, 20, 27);
-      doc.addImage(imgData, "PNG", 15, 33, 265, 164);
-      doc.save("nuage-des-mots-lisoria.pdf");
-      toast({ title: "PDF téléchargé ✓" });
-    } catch {
-      toast({ variant: "destructive", title: "Erreur export PDF" });
-    } finally {
-      setIsExporting(false);
-    }
+  /** `null` : revenir à la définition du Wiktionnaire. */
+  const handleDefine = (w: CloudWord, text: string | null) => {
+    if (!db || !user) return;
+    const wiki = (w.mine ? w.wiki : w.def) || "";
+    const own = (text || "").trim();
+    const mine = !!own && own !== wiki;
+    updateDoc(ref(w.id), { def: mine ? own : wiki, mine, wiki, looked: true }).catch(() => {
+      toast({ variant: "destructive", title: "Enregistrement impossible" });
+    });
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-700 pb-20">
+    <div className="space-y-6 animate-in fade-in duration-700">
       {!embedded && (
-        <div className="pt-2">
+        <div className="flex flex-col gap-3 pt-2">
           <Link href="/journal" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
             <ArrowLeft className="h-4 w-4" /> Journal
           </Link>
+          <h1 className={cn("text-3xl sm:text-4xl font-headline italic", isAmbientDark && "text-[#F5F1E8]")}>Nuage des mots</h1>
         </div>
       )}
-
-      <div className="flex items-start justify-between flex-wrap gap-4">
-        <header>
-          {!embedded && (
-            <h1 className={cn("text-3xl sm:text-4xl font-headline italic", isAmbientDark && "text-[#F5F1E8]")}>
-              Nuage des mots
-            </h1>
-          )}
-          <p className={cn("italic font-medium text-sm mt-1", isAmbientDark ? "text-[#F5F1E8]/70" : "text-primary/60")}>
-            {manualWords.length > 0
-              ? `${manualWords.length} mot${manualWords.length > 1 ? "s" : ""} — survolez pour supprimer`
-              : "Ajoute les mots qui comptent pour toi"}
-          </p>
-        </header>
-        <button onClick={exportPDF} disabled={isExporting || manualWords.length === 0}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold border border-primary/20 bg-white/40 text-primary/60 hover:bg-primary/5 transition-all disabled:opacity-40">
-          <FileDown className="h-4 w-4" /> {isExporting ? "Export…" : "PDF"}
-        </button>
-      </div>
-
-      {/* Ajouter un mot */}
-      <div className="flex gap-2">
-        <input
-          value={wordInput}
-          onChange={e => setWordInput(e.target.value)}
-          onKeyDown={e => e.key === "Enter" && addWord()}
-          placeholder="Ajoute un mot à ton nuage…"
-          className="flex-1 h-12 px-4 rounded-2xl bg-white/60 glass-card border-none shadow-sm italic text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
-        />
-        <button onClick={addWord} disabled={isAdding || !wordInput.trim()}
-          className="h-12 px-5 rounded-2xl bg-primary text-white font-headline italic text-sm shadow-md hover:bg-primary/90 transition-colors disabled:opacity-50 flex items-center gap-2">
-          {isAdding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Ajouter
-        </button>
-      </div>
-
-      {/* Nuage */}
-      {manualWords.length > 0 ? (
-        <div ref={cloudRef}
-          className="p-6 sm:p-10 rounded-[2rem] bg-white/70 glass-card border-none shadow-sm min-h-[300px] flex flex-wrap gap-x-5 sm:gap-x-8 gap-y-4 sm:gap-y-5 items-center justify-center">
-          {(manualWords as any[]).map((m: any, i: number) => (
-            <div key={m.id} className="relative group/word inline-flex items-center">
-              <span
-                style={{
-                  fontSize: getSize(i),
-                  color: m.color || CLOUD_COLORS[i % CLOUD_COLORS.length],
-                  fontWeight: i < 3 ? 700 : i < 8 ? 500 : 400,
-                  fontStyle: i % 4 === 2 ? "italic" : "normal",
-                  lineHeight: 1.2,
-                }}
-                className="font-headline select-none cursor-default"
-              >
-                {m.word}
-              </span>
-              {/* X — visible sur mobile, hover sur desktop */}
-              <button
-                onClick={() => deleteWord(m.id, m.word)}
-                className="absolute -top-3 -right-4 h-8 w-8 rounded-full bg-white shadow-sm flex items-center justify-center text-muted-foreground opacity-100 md:opacity-0 md:group-hover/word:opacity-100 hover:text-destructive hover:bg-red-50 transition-all z-10"
-                title="Retirer du nuage"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="py-24 text-center glass-card rounded-[2rem] border-dashed border-primary/20 bg-white/20">
-          <Cloud className="h-14 w-14 mx-auto text-primary/20 mb-6" />
-          <p className="italic text-muted-foreground">
-            Commence à ajouter des mots pour construire ton nuage personnel.
-          </p>
-        </div>
-      )}
-
-      {manualWords.length > 0 && (
-        <p className="text-[10px] text-center opacity-35 italic">
-          Survolez un mot pour le supprimer · Les premiers mots ajoutés apparaissent en plus grand
-        </p>
-      )}
+      <NuageBoard words={words} dark={isAmbientDark} onAdd={handleAdd} onRemove={handleRemove} onDefine={handleDefine} onRename={handleRename} onKeep={handleKeep} />
     </div>
   );
 }

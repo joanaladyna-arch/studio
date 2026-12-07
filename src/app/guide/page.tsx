@@ -73,7 +73,7 @@ const SECTIONS = [
       "✦ Nouveau — Le journal est rangé en 5 onglets, une page par onglet : Notes au fil de l'eau, Nuage des mots, Carnet de citations, Mes avis & réflexions et Mes recommandations.",
       "✦ Nouveau — \"Notes au fil de l'eau\" : choisis un livre en cours ou de ta PAL, écris ta note, puis touche une catégorie et une humeur. Tant que le livre n'est pas terminé, ses notes restent au fil de l'eau.",
       "✦ Nouveau — Dossiers de notes : quand un livre passe en \"Lu\" ou \"DNF\", ses notes sont rangées dans un dossier à son titre. Touche le dossier pour les relire, les filtrer, ajouter une note ou les exporter en PDF.",
-      "\"Nuage des mots\" : un nuage visuel construit automatiquement depuis tes notes, citations et avis. Ajoute tes propres mots, supprime ceux qui ne t'intéressent pas. Export PDF.",
+      "✦ Nouveau — \"Nuage des mots\" : ajoute les mots qui comptent pour toi. Leur définition vient du Wiktionnaire : touche un mot pour la lire, la corriger ou écrire la tienne. Un petit (i) signale un mot déjà présent. En cas de faute d'orthographe, la bonne écriture est proposée, et tu peux corriger le mot. Vue en liste et export PDF.",
       "\"Carnet de citations\" : toutes les citations favorites de tes fiches livres. Un cœur sur la citation du jour (à l'ouverture de l'appli) l'ajoute ici, et tu peux proposer une citation à toute la communauté (validée par l'administratrice avant diffusion).",
       "\"Mes avis & réflexions\" : retrouve tous tes avis. Coche celui que tu veux partager puis touche \"Capturer un avis\" : la page de capture s'ouvre.",
       "\"Mes recommandations\" : les livres auxquels tu as attribué une Palme, avec un bouton Partager.",

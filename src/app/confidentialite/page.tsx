@@ -8,7 +8,7 @@ import { LegalPage, LegalSection, Todo } from "@/components/legal-page";
  */
 export default function ConfidentialitePage() {
   return (
-    <LegalPage title="Politique de confidentialité" updated="26 novembre 2026">
+    <LegalPage title="Politique de confidentialité" updated="7 décembre 2026">
       <LegalSection title="En bref">
         <ul>
           <li>Lisoria ne contient <b>aucune publicité</b>, aucun pixel de suivi et aucun outil de mesure d'audience.</li>
@@ -100,6 +100,10 @@ export default function ConfidentialitePage() {
             <b>Services de données sur les livres</b> (Google Books, Open Library, Bibliothèque nationale de France, Apple Books,
             Hardcover, ISBNdb) : ils reçoivent le titre, l'auteur ou l'ISBN recherché, jamais votre compte. Les couvertures sont chargées
             directement depuis certains de ces services, qui voient alors l'adresse IP de votre appareil.
+          </li>
+          <li>
+            <b>Wiktionnaire</b> (fondation Wikimedia) : les mots de votre nuage lui sont demandés par nos serveurs, pour afficher leur
+            définition. Ni votre compte ni votre adresse IP ne sont transmis.
           </li>
           <li>
             <b>Anthropic</b> : une fonction d'enrichissement du catalogue lui envoie des informations sur un livre (titre, auteur, résumé)
