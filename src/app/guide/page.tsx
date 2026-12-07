@@ -71,7 +71,8 @@ const SECTIONS = [
     title: "Journal de bord",
     items: [
       "✦ Nouveau — Le journal est rangé en 5 onglets, une page par onglet : Notes au fil de l'eau, Nuage des mots, Carnet de citations, Mes avis & réflexions et Mes recommandations.",
-      "\"Notes au fil de l'eau\" : notes rapides liées à un livre en cours ou dans ta PAL, avec catégories (Citation, Réflexion, Personnage, Intrigue, Émotion) et humeur (😍 😤 😭 😱). Vue \"Par livre\" et export PDF.",
+      "✦ Nouveau — \"Notes au fil de l'eau\" : choisis un livre en cours ou de ta PAL, écris ta note, puis touche une catégorie et une humeur. Tant que le livre n'est pas terminé, ses notes restent au fil de l'eau.",
+      "✦ Nouveau — Dossiers de notes : quand un livre passe en \"Lu\" ou \"DNF\", ses notes sont rangées dans un dossier à son titre. Touche le dossier pour les relire, les filtrer, ajouter une note ou les exporter en PDF.",
       "\"Nuage des mots\" : un nuage visuel construit automatiquement depuis tes notes, citations et avis. Ajoute tes propres mots, supprime ceux qui ne t'intéressent pas. Export PDF.",
       "\"Carnet de citations\" : toutes les citations favorites de tes fiches livres. Un cœur sur la citation du jour (à l'ouverture de l'appli) l'ajoute ici, et tu peux proposer une citation à toute la communauté (validée par l'administratrice avant diffusion).",
       "\"Mes avis & réflexions\" : retrouve tous tes avis. Coche celui que tu veux partager puis touche \"Capturer un avis\" : la page de capture s'ouvre.",
