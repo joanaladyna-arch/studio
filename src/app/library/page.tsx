@@ -780,7 +780,7 @@ export default function LibraryPage() {
                               onClick={() => setOpenMonthKey(key)}
                               className="w-36 rounded-2xl border border-primary/10 bg-white/50 hover:bg-white/80 shadow-sm hover:shadow-md transition-all p-5 text-center"
                             >
-                              <div className="text-3xl mb-2">🗃️</div>
+                              <img src="/icons/bibliotheque/archive-mois.svg" alt="" className="mx-auto mb-2 h-11 w-11" />
                               <p className="font-headline italic text-sm leading-tight">{label}</p>
                               <p className="text-[11px] text-primary/50 mt-1">{books.length} livre{books.length > 1 ? "s" : ""}</p>
                             </button>
