@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePathname } from "next/navigation";
 import './globals.css';
 import { Toaster } from "@/components/ui/toaster";
 import { SplashScreen } from "@/components/splash-screen";
@@ -21,6 +22,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   const [showSplash, setShowSplash] = useState(true);
+  // Le Bureau (/admin) a sa propre mise en page : ni menu ni décor des lectrices.
+  const pathname = usePathname();
+  const isBureau = pathname === "/admin" || !!pathname?.startsWith("/admin/");
 
   useEffect(() => {
     const hasVisited = sessionStorage.getItem("lisoria-visited");
@@ -58,22 +62,26 @@ export default function RootLayout({
       </head>
       <body className="font-body antialiased bg-background text-foreground min-h-[100dvh] overflow-x-hidden relative flex flex-col">
         <FirebaseClientProvider>
-          <ThemeBackgroundLayer />
-          <div className="fixed inset-0 pointer-events-none opacity-20 mix-blend-overlay z-[60] paper-grain" />
+          {!isBureau && <ThemeBackgroundLayer />}
+          {!isBureau && <div className="fixed inset-0 pointer-events-none opacity-20 mix-blend-overlay z-[60] paper-grain" />}
           
           {showSplash ? (
             <SplashScreen onFinish={handleSplashFinish} />
           ) : (
             <AuthGuard>
               <AdminModeProvider>
-                <SeasonalPageDecoration />
+                {!isBureau && <SeasonalPageDecoration />}
                 <PublicProfileSync />
-                <Navigation />
-                <AdminModeBar />
-                <main className="flex-1 max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-36 md:pt-28 md:pb-16 w-full" style={{ paddingBottom: "calc(10rem + env(safe-area-inset-bottom, 0px))" }}>
-                  <div>{children}</div>
-                  <LegalFooter />
-                </main>
+                {!isBureau && <Navigation />}
+                {!isBureau && <AdminModeBar />}
+                {isBureau ? (
+                  children
+                ) : (
+                  <main className="flex-1 max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-36 md:pt-28 md:pb-16 w-full" style={{ paddingBottom: "calc(10rem + env(safe-area-inset-bottom, 0px))" }}>
+                    <div>{children}</div>
+                    <LegalFooter />
+                  </main>
+                )}
               </AdminModeProvider>
             </AuthGuard>
           )}

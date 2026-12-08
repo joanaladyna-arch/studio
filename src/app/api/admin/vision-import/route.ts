@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminAuth, AdminConfigError } from "@/lib/firebase-admin";
-import { ADMIN_EMAILS } from "@/lib/utils";
+import { requireTeam } from "@/lib/admin-server";
 
 /**
  * Route API serveur qui utilise l'API vision de Claude (Anthropic) pour
@@ -22,7 +21,18 @@ import { ADMIN_EMAILS } from "@/lib/utils";
  * public.
  */
 
-const EXTRACTION_PROMPT = `Cette image est une capture d'écran d'un post/page annonçant la sortie d'un ou plusieurs livres (souvent romance/dark romance/young adult, éditeurs francophones).
+export const maxDuration = 60;
+
+/** Les causes de panne les plus probables, dites clairement. */
+function frenchError(status: number, message: string): string {
+  if (/credit balance/i.test(message)) return "Le compte Anthropic n'a plus de crédit. Ajoute du crédit sur console.anthropic.com (rubrique Billing).";
+  if (status === 401 || /api[- ]?key/i.test(message)) return "La clé ANTHROPIC_API_KEY enregistrée dans Vercel n'est pas valide.";
+  if (status === 404 || /model/i.test(message)) return `Le modèle d'analyse n'est pas disponible (${message}).`;
+  if (status === 429 || status === 529) return "Le service d'analyse est saturé. Réessaie dans quelques minutes.";
+  return `L'analyse a échoué : ${message}`;
+}
+
+const extractionPrompt = (today: string) => `Cette image est une capture d'écran d'un post/page annonçant la sortie d'un ou plusieurs livres (souvent romance/dark romance/young adult, éditeurs francophones).
 
 Extrais chaque livre annoncé sous forme de tableau JSON, avec ces champs exacts pour chaque livre :
 - title (titre du livre, avec le numéro de tome s'il est indissociable du titre)
@@ -31,7 +41,7 @@ Extrais chaque livre annoncé sous forme de tableau JSON, avec ces champs exacts
 - releaseDate (date de sortie au format YYYY-MM-DD)
 - content (une phrase courte en français décrivant l'annonce)
 
-IMPORTANT sur les dates : les dates affichées dans ces captures sont TOUJOURS au format français JOUR.MOIS (ex: "12.11" = 12 novembre, PAS le 12 décembre). Ne jamais interpréter au format américain mois/jour. Si seul JJ.MM est visible sans année, utilise l'année 2026. Si aucune date n'est visible, laisse une chaîne vide.
+IMPORTANT sur les dates : les dates affichées dans ces captures sont TOUJOURS au format français JOUR.MOIS (ex: "12.11" = 12 novembre, PAS le 12 décembre). Ne jamais interpréter au format américain mois/jour. Nous sommes le ${today} : si seul JJ.MM est visible sans année, choisis la prochaine date à venir correspondant à ce jour et ce mois (ou une date de moins d'un mois dans le passé). Si aucune date n'est visible, laisse une chaîne vide.
 
 Si l'image ne contient AUCUNE annonce de livre exploitable (capture non pertinente), renvoie un tableau vide [].
 
@@ -46,7 +56,8 @@ interface ExtractedBook {
 }
 
 function parseJsonResponse(text: string): ExtractedBook[] {
-  const cleaned = text.replace(/```json\s*/gi, "").replace(/```\s*$/g, "").trim();
+  // Le tableau JSON, même s'il est entouré de balises ou d'une phrase.
+  const cleaned = text.slice(text.indexOf("["), text.lastIndexOf("]") + 1);
   try {
     const parsed = JSON.parse(cleaned);
     return Array.isArray(parsed) ? parsed : [];
@@ -71,7 +82,7 @@ async function extractFromImage(base64: string, mediaType: string, apiKey: strin
           role: "user",
           content: [
             { type: "image", source: { type: "base64", media_type: mediaType, data: base64 } },
-            { type: "text", text: EXTRACTION_PROMPT },
+            { type: "text", text: extractionPrompt(new Date().toISOString().slice(0, 10)) },
           ],
         },
       ],
@@ -82,43 +93,25 @@ async function extractFromImage(base64: string, mediaType: string, apiKey: strin
     const errBody = await res.json().catch(() => null);
     const message = errBody?.error?.message || `Erreur Anthropic HTTP ${res.status}`;
     console.error(`[vision-import] Anthropic HTTP ${res.status}: ${message}`);
-    return { books: [], error: message };
+    return { books: [], error: frenchError(res.status, message) };
   }
 
   const data = await res.json();
   const text = data?.content?.[0]?.text || "";
   const books = parseJsonResponse(text);
-  if (books.length === 0 && text.trim() && !text.trim().startsWith("[")) {
+  if (books.length === 0 && text.trim() && !/\[\s*\]/.test(text)) {
     return { books: [], error: "Réponse de l'analyse illisible (JSON non reconnu)" };
   }
   return { books };
 }
 
 export async function POST(req: NextRequest) {
-  const authHeader = req.headers.get("authorization") || "";
-  const idToken = authHeader.replace(/^Bearer\s+/i, "");
-  if (!idToken) {
-    return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  }
-
-  try {
-    const adminAuth = await getAdminAuth();
-    const decoded = await adminAuth.verifyIdToken(idToken);
-    if (!decoded.email || !ADMIN_EMAILS.includes(decoded.email)) {
-      return NextResponse.json({ error: "Accès réservé à l'administratrice" }, { status: 403 });
-    }
-  } catch (err: any) {
-    console.error("[vision-import] Token verification failed:", err);
-    if (err instanceof AdminConfigError) {
-      return NextResponse.json({ error: err.message }, { status: 500 });
-    }
-    const reason = err?.errorInfo?.code || err?.code || err?.message || "raison inconnue";
-    return NextResponse.json({ error: `Token invalide : ${reason}` }, { status: 401 });
-  }
+  const who = await requireTeam(req, ["moderation"]);
+  if ("error" in who) return who.error;
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
-    return NextResponse.json({ error: "ANTHROPIC_API_KEY non configurée côté serveur" }, { status: 500 });
+    return NextResponse.json({ error: "La clé ANTHROPIC_API_KEY n'est pas enregistrée dans Vercel (Settings → Environment Variables)." }, { status: 500 });
   }
 
   const body = await req.json().catch(() => null);

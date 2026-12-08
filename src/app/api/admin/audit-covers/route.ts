@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminAuth, getAdminDb, AdminConfigError } from "@/lib/firebase-admin";
-import { ADMIN_EMAILS, fetchWithTimeout, googleBooksUrl } from "@/lib/utils";
+import { requireTeam } from "@/lib/admin-server";
+import { getAdminDb } from "@/lib/firebase-admin";
+import { fetchWithTimeout, googleBooksUrl } from "@/lib/utils";
 
 /**
  * Réparation en masse des couvertures manquantes dans les bibliothèques
@@ -118,26 +119,8 @@ export async function POST(req: NextRequest) {
   // dépassé hier ne doit pas bloquer un essai aujourd'hui.
   quotaExceeded = false;
 
-  const authHeader = req.headers.get("authorization") || "";
-  const idToken = authHeader.replace(/^Bearer\s+/i, "");
-  if (!idToken) {
-    return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  }
-
-  try {
-    const adminAuth = await getAdminAuth();
-    const decoded = await adminAuth.verifyIdToken(idToken);
-    if (!decoded.email || !ADMIN_EMAILS.includes(decoded.email)) {
-      return NextResponse.json({ error: "Accès réservé à l'administratrice" }, { status: 403 });
-    }
-  } catch (err: any) {
-    console.error("[audit-covers] Token verification failed:", err);
-    if (err instanceof AdminConfigError) {
-      return NextResponse.json({ error: err.message }, { status: 500 });
-    }
-    const reason = err?.errorInfo?.code || err?.code || err?.message || "raison inconnue";
-    return NextResponse.json({ error: `Token invalide : ${reason}` }, { status: 401 });
-  }
+  const who = await requireTeam(req, ["catalogue"]);
+  if ("error" in who) return who.error;
 
   try {
     const db = getAdminDb();

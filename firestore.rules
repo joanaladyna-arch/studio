@@ -1,0 +1,178 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Qui est qui ──────────────────────────────────────────────────────
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'joanaladyna@gmail.com';
+    }
+    // Équipe : un document admins/{e-mail}, et une adresse confirmée.
+    function inTeam() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/admins/$(request.auth.token.email));
+    }
+    function teamRole() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.token.email)).data.role;
+    }
+    function isModerator() {
+      return isAdmin() || (inTeam() && teamRole() == 'moderation');
+    }
+    function isCurator() {
+      return isAdmin() || (inTeam() && teamRole() == 'catalogue');
+    }
+
+    // Chacune peut vérifier si SON adresse est dans l'équipe ; seule la
+    // propriétaire voit la liste et la modifie.
+    match /admins/{email} {
+      allow get: if request.auth != null && (isAdmin() || request.auth.token.email == email);
+      allow list, write: if isAdmin();
+    }
+
+    // ── Données des lectrices ────────────────────────────────────────────
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read: if isAdmin(); // voir les inscriptions
+      match /books/{bookId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read: if isAdmin(); // compter les livres
+      }
+      match /journal/{entryId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+      match /nuageWords/{wordId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+      match /savedQuotes/{id} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+
+    match /masterBooks/{bookId} {
+      allow read, write: if request.auth != null;
+    }
+    match /authors/{authorId} {
+      allow read, write: if request.auth != null;
+    }
+    match /publishers/{publisherId} {
+      allow read, write: if request.auth != null;
+    }
+    match /publicProfiles/{uid} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Profil visible : copie publique lisible uniquement par le lien exact
+    // (get), jamais listable.
+    match /profileShares/{token} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid;
+      allow update: if request.auth != null
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if request.auth != null
+        && resource.data.uid == request.auth.uid;
+    }
+
+    // Lounge : demandes de reco et leurs réponses.
+    match /recoRequests/{id} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.text.size() <= 140;
+      allow delete: if request.auth != null
+        && (resource.data.uid == request.auth.uid || isAdmin());
+      match /answers/{answerId} {
+        allow read: if request.auth != null;
+        allow create: if request.auth != null
+          && request.resource.data.uid == request.auth.uid;
+        allow delete: if request.auth != null
+          && (resource.data.uid == request.auth.uid || isAdmin());
+      }
+    }
+
+    // Lounge : fil d'activité (uniquement les lectrices qui l'ont activé).
+    match /activity/{id} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if request.auth != null
+        && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+
+    // Lounge : signalements (visibles par toi seule).
+    match /reports/{id} {
+      allow create: if request.auth != null;
+      allow read, delete: if isAdmin();
+    }
+
+    match /bookReviews/{masterBookId}/entries/{uid} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /followers/{targetUid}/entries/{followerUid} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.uid == followerUid;
+    }
+
+    // ── Bureau ───────────────────────────────────────────────────────────
+    match /actualitesPending/{id} {
+      allow read, write: if isModerator();
+    }
+    match /actualites/{actualiteId} {
+      allow read: if request.auth != null;
+      allow write: if isModerator();
+    }
+    match /config/{document} {
+      allow read: if request.auth != null;
+      allow write: if isAdmin()
+        || (document in ['taxonomy', 'genreAliases', 'bookMerges'] && isCurator());
+    }
+    match /adminMessages/{id} {
+      allow create: if request.auth != null;
+      allow read, update, delete: if isModerator();
+    }
+    match /publisherSubmissions/{id} {
+      allow create: if request.auth != null;
+      allow read, update, delete: if isModerator();
+    }
+    match /missingBookReports/{id} {
+      allow create: if request.auth != null;
+      allow read, update, delete: if isModerator();
+    }
+    match /searchLogs/{id} {
+      allow create: if request.auth != null;
+      allow read, delete: if isAdmin();
+    }
+
+    // Notifications : la propriétaire peut tout créer ; une lectrice ne peut
+    // créer que "réponse à ta demande" et "nouvelle abonnée" pour quelqu'un
+    // d'autre ; la modération peut répondre à une lectrice. Seule la
+    // propriétaire peut diffuser à tout le monde.
+    match /notifications/{id} {
+      allow read, update: if request.auth != null &&
+        (resource.data.targetUid == request.auth.uid || resource.data.broadcast == true);
+      allow create: if isAdmin()
+        || (request.auth != null
+            && request.resource.data.fromUid == request.auth.uid
+            && request.resource.data.targetUid != request.auth.uid
+            && request.resource.data.type in ['reco_answer', 'new_follower']
+            && !('broadcast' in request.resource.data)
+            && request.resource.data.read == false)
+        || (request.resource.data.type in ['admin_reply', 'book_added']
+            && !('broadcast' in request.resource.data)
+            && isModerator());
+    }
+
+    // Citations proposées à la communauté.
+    match /quoteSubmissions/{id} {
+      allow create: if request.auth != null;
+      allow read: if request.auth != null &&
+        (resource.data.status == "approved" || resource.data.submittedBy == request.auth.uid || isModerator());
+      allow update, delete: if isModerator();
+    }
+  }
+}

@@ -87,7 +87,7 @@ export default function ConfidentialitePage() {
 
       <LegalSection title="Qui peut voir vos données ?">
         <ul>
-          <li><b>L'éditeur de Lisoria</b> et les personnes qu'il autorise à administrer le service, dans la limite de leurs missions.</li>
+          <li><b>L'éditeur de Lisoria</b> et les personnes qu'il autorise à administrer le service, dans la limite de leurs missions. La liste des comptes et les bibliothèques personnelles ne sont consultables que par l'éditeur.</li>
           <li>
             <b>Les autres lectrices</b>, uniquement pour ce que vous avez choisi de rendre visible. Un profil de communauté est lisible par les
             autres lectrices et, techniquement, sans compte : ne publiez rien que vous ne voudriez pas rendre public.

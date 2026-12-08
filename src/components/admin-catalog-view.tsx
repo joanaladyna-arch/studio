@@ -9,29 +9,10 @@ import { MasterBookEditor } from "@/components/master-book-editor";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible";
-import { cleanDescriptionHtml, cn } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { getBookIssues } from "@/lib/book-issues";
 import { GENRES_LIST } from "@/app/library/page";
 import { Library, Loader2, ChevronDown, AlertTriangle } from "lucide-react";
-
-/**
- * Liste les anomalies d'une fiche partagée : champs vides ou résumé
- * encore pollué par du HTML brut (cas <br> non nettoyé). Sert à la fois
- * à décider si la fiche mérite le badge rouge, et à expliquer pourquoi
- * au survol/clic — toujours basé sur les mêmes règles que les outils de
- * nettoyage en masse, pour ne jamais afficher un problème déjà résolu
- * ailleurs.
- */
-function getBookIssues(book: any): string[] {
-  const issues: string[] = [];
-  const desc = (book.description || "").toString();
-  if (!desc.trim()) issues.push("Résumé manquant");
-  else if (cleanDescriptionHtml(desc) !== desc) issues.push("HTML brut dans le résumé");
-  if (!(book.cover || "").toString().trim()) issues.push("Couverture manquante");
-  if (!Array.isArray(book.genres) || book.genres.length === 0) issues.push("Genres manquants");
-  if (!(book.isbn13 || book.isbn || "").toString().trim()) issues.push("ISBN manquant");
-  if (!(book.publisher || "").toString().trim()) issues.push("Éditeur manquant");
-  return issues;
-}
 
 /**
  * Vue admin des fiches à compléter (masterBooks avec au moins une

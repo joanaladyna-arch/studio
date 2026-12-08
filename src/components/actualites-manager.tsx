@@ -13,6 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Newspaper, Loader2, Plus, Pencil, Trash2, X, Save, Sparkles, Archive, ArchiveRestore, ChevronDown, ChevronUp } from "lucide-react";
 import { slugify, authorKey } from "@/lib/utils";
 import { notifyActualityFollowers } from "@/lib/notify-actuality-followers";
+import { Modal } from "@/components/bureau/ui";
 
 /**
  * Gestion complète des actualités d'auteur / littéraires (CRUD), pensée
@@ -27,7 +28,19 @@ import { notifyActualityFollowers } from "@/lib/notify-actuality-followers";
  * publique, directement dans la section Archives — sans attendre les 60
  * jours du archivage automatique par ancienneté.
  */
-export function ActualitesManager({ onChanged }: { onChanged?: () => void }) {
+export function ActualitesManager({
+  onChanged,
+  popup = false,
+  autoNew = false,
+  onAutoNew,
+}: {
+  onChanged?: () => void;
+  /** Dans le Bureau : le formulaire s'ouvre dans une fenêtre, la liste reste. */
+  popup?: boolean;
+  /** Ouvre directement une nouvelle actualité. */
+  autoNew?: boolean;
+  onAutoNew?: () => void;
+}) {
   const db = useFirestore();
   const { user } = useUser();
   const { toast } = useToast();
@@ -51,6 +64,13 @@ export function ActualitesManager({ onChanged }: { onChanged?: () => void }) {
   const startNew = () => { setEditing({ isNew: true }); setForm({ title: "", authorName: "", content: "", cover: "", isRelease: false, releaseDate: "" }); };
   const startEdit = (item: any) => { setEditing(item); setForm({ title: item.title || "", authorName: item.authorName || "", content: item.content || "", cover: item.cover || "", isRelease: Boolean(item.isRelease), releaseDate: item.releaseDate || "" }); };
   const cancel = () => { setEditing(null); setForm({ title: "", authorName: "", content: "", cover: "", isRelease: false, releaseDate: "" }); };
+
+  useEffect(() => {
+    if (!autoNew) return;
+    startNew();
+    onAutoNew?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoNew]);
 
   const save = async () => {
     if (!db || !editing) return;
@@ -143,16 +163,72 @@ export function ActualitesManager({ onChanged }: { onChanged?: () => void }) {
       .map(([, v]) => v);
   }, [activeItems]);
 
+  const editorTitle = editing?.isNew ? "Nouvelle actualité" : "Modification";
+
+  const editorForm = editing && (
+    <div className="space-y-6">
+      {!popup && (
+        <div className="flex items-center justify-between">
+          <h3 className="text-xl font-headline italic flex items-center gap-3">
+            {editing.isNew ? <Sparkles className="h-5 w-5 text-primary" /> : <Pencil className="h-5 w-5 text-primary" />}
+            {editorTitle}
+          </h3>
+          <Button variant="ghost" size="sm" onClick={cancel} className="rounded-xl"><X className="h-4 w-4 mr-2" /> Annuler</Button>
+        </div>
+      )}
+      <div className="space-y-2">
+        <Label className="text-[10px] font-bold uppercase tracking-widest opacity-60">Titre *</Label>
+        <Input value={form.title || ""} onChange={(e) => setForm((p: any) => ({ ...p, title: e.target.value }))} className="h-12 italic bg-white/40 rounded-xl border-none shadow-inner" />
+      </div>
+      <div className="space-y-2">
+        <Label className="text-[10px] font-bold uppercase tracking-widest opacity-60">Auteur concerné (vide = actualité générale)</Label>
+        <Input value={form.authorName || ""} onChange={(e) => setForm((p: any) => ({ ...p, authorName: e.target.value }))} placeholder="Ex : Rina Kent" className="h-12 italic bg-white/40 rounded-xl border-none shadow-inner" />
+      </div>
+      <div className="space-y-2">
+        <Label className="text-[10px] font-bold uppercase tracking-widest opacity-60">Image (optionnel)</Label>
+        <Input value={form.cover || ""} onChange={(e) => setForm((p: any) => ({ ...p, cover: e.target.value }))} placeholder="URL de l'image" className="h-12 italic bg-white/40 rounded-xl border-none shadow-inner" />
+      </div>
+      <label className="flex items-center gap-3 p-4 rounded-2xl bg-rose/5 border border-rose/10 cursor-pointer">
+        <Checkbox
+          checked={Boolean(form.isRelease)}
+          onCheckedChange={(v) => setForm((p: any) => ({ ...p, isRelease: Boolean(v) }))}
+          className="border-rose/30 data-[state=checked]:bg-rose data-[state=checked]:border-rose"
+        />
+        <span className="text-sm font-headline italic">C'est une sortie de livre — l'épingler dans "Sorties de la semaine"</span>
+      </label>
+      {form.isRelease && (
+        <div className="space-y-2">
+          <Label className="text-[10px] font-bold uppercase tracking-widest opacity-60">Date de sortie</Label>
+          <Input
+            type="date"
+            value={form.releaseDate || ""}
+            onChange={(e) => setForm((p: any) => ({ ...p, releaseDate: e.target.value }))}
+            className="h-12 italic bg-white/40 rounded-xl border-none shadow-inner"
+          />
+        </div>
+      )}
+      <div className="space-y-2">
+        <Label className="text-[10px] font-bold uppercase tracking-widest opacity-60">Contenu *</Label>
+        <Textarea value={form.content || ""} onChange={(e) => setForm((p: any) => ({ ...p, content: e.target.value }))} className="min-h-40 italic bg-white/40 rounded-2xl border-none shadow-inner" />
+      </div>
+      <Button onClick={save} disabled={isSaving} className="w-full h-14 rounded-2xl bg-primary italic font-headline text-xl shadow-xl shadow-primary/10">
+        {isSaving ? <Loader2 className="mr-3 h-5 w-5 animate-spin" /> : <Save className="mr-3 h-5 w-5" />} Publier
+      </Button>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
-      {!editing && (
+      {(popup || !editing) && (
         <>
+          {!popup && (
           <div className="flex items-center justify-between flex-wrap gap-4">
             <h3 className="text-xl font-headline italic flex items-center gap-3"><Newspaper className="h-6 w-6 text-primary" /> Gérer les actualités</h3>
             <Button onClick={startNew} variant="outline" className="rounded-2xl h-11 px-5 border-primary/20 bg-white/40 text-primary italic font-headline">
               <Plus className="mr-2 h-4 w-4" /> Nouvelle actualité
             </Button>
           </div>
+          )}
 
           {actualites === null && <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin opacity-40" /></div>}
           {actualites !== null && actualites.length === 0 && <p className="text-sm italic opacity-50 text-center py-6">Aucune actualité publiée.</p>}
@@ -208,54 +284,12 @@ export function ActualitesManager({ onChanged }: { onChanged?: () => void }) {
         </>
       )}
 
-      {editing && (
-        <div className="space-y-6 animate-in fade-in slide-in-from-top-4 duration-500">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xl font-headline italic flex items-center gap-3">
-              {editing.isNew ? <Sparkles className="h-5 w-5 text-primary" /> : <Pencil className="h-5 w-5 text-primary" />}
-              {editing.isNew ? "Nouvelle actualité" : "Modification"}
-            </h3>
-            <Button variant="ghost" size="sm" onClick={cancel} className="rounded-xl"><X className="h-4 w-4 mr-2" /> Annuler</Button>
-          </div>
-          <div className="space-y-2">
-            <Label className="text-[10px] font-bold uppercase tracking-widest opacity-60">Titre *</Label>
-            <Input value={form.title || ""} onChange={(e) => setForm((p: any) => ({ ...p, title: e.target.value }))} className="h-12 italic bg-white/40 rounded-xl border-none shadow-inner" />
-          </div>
-          <div className="space-y-2">
-            <Label className="text-[10px] font-bold uppercase tracking-widest opacity-60">Auteur concerné (vide = actualité générale)</Label>
-            <Input value={form.authorName || ""} onChange={(e) => setForm((p: any) => ({ ...p, authorName: e.target.value }))} placeholder="Ex : Rina Kent" className="h-12 italic bg-white/40 rounded-xl border-none shadow-inner" />
-          </div>
-          <div className="space-y-2">
-            <Label className="text-[10px] font-bold uppercase tracking-widest opacity-60">Image (optionnel)</Label>
-            <Input value={form.cover || ""} onChange={(e) => setForm((p: any) => ({ ...p, cover: e.target.value }))} placeholder="URL de l'image" className="h-12 italic bg-white/40 rounded-xl border-none shadow-inner" />
-          </div>
-          <label className="flex items-center gap-3 p-4 rounded-2xl bg-rose/5 border border-rose/10 cursor-pointer">
-            <Checkbox
-              checked={Boolean(form.isRelease)}
-              onCheckedChange={(v) => setForm((p: any) => ({ ...p, isRelease: Boolean(v) }))}
-              className="border-rose/30 data-[state=checked]:bg-rose data-[state=checked]:border-rose"
-            />
-            <span className="text-sm font-headline italic">C'est une sortie de livre — l'épingler dans "Sorties de la semaine"</span>
-          </label>
-          {form.isRelease && (
-            <div className="space-y-2">
-              <Label className="text-[10px] font-bold uppercase tracking-widest opacity-60">Date de sortie</Label>
-              <Input
-                type="date"
-                value={form.releaseDate || ""}
-                onChange={(e) => setForm((p: any) => ({ ...p, releaseDate: e.target.value }))}
-                className="h-12 italic bg-white/40 rounded-xl border-none shadow-inner"
-              />
-            </div>
-          )}
-          <div className="space-y-2">
-            <Label className="text-[10px] font-bold uppercase tracking-widest opacity-60">Contenu *</Label>
-            <Textarea value={form.content || ""} onChange={(e) => setForm((p: any) => ({ ...p, content: e.target.value }))} className="min-h-40 italic bg-white/40 rounded-2xl border-none shadow-inner" />
-          </div>
-          <Button onClick={save} disabled={isSaving} className="w-full h-14 rounded-2xl bg-primary italic font-headline text-xl shadow-xl shadow-primary/10">
-            {isSaving ? <Loader2 className="mr-3 h-5 w-5 animate-spin" /> : <Save className="mr-3 h-5 w-5" />} Publier
-          </Button>
-        </div>
+      {popup ? (
+        <Modal open={!!editing} onClose={cancel} title={editorTitle} className="max-w-xl">
+          {editorForm}
+        </Modal>
+      ) : (
+        editorForm
       )}
     </div>
   );

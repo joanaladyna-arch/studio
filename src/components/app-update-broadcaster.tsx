@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Rocket } from "lucide-react";
+import { ConfirmModal } from "@/components/bureau/ui";
 
 /**
  * Diffuse une notification "mise à jour logicielle" à toutes les
@@ -16,12 +17,13 @@ import { Loader2, Rocket } from "lucide-react";
  * utilisatrice — chacune marque sa propre lecture via `readBy` (tableau
  * d'UID), sans réécrire le document original.
  */
-export function AppUpdateBroadcaster() {
+export function AppUpdateBroadcaster({ onSent }: { onSent?: () => void }) {
   const db = useFirestore();
   const { toast } = useToast();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [isSending, setIsSending] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   const send = async () => {
     if (!db) return;
@@ -42,6 +44,7 @@ export function AppUpdateBroadcaster() {
       toast({ title: "Notification diffusée à toutes les lectrices" });
       setTitle("");
       setBody("");
+      onSent?.();
     } catch (err) {
       console.error("App Update Broadcast Error:", err);
       toast({ variant: "destructive", title: "Erreur d'envoi" });
@@ -72,13 +75,21 @@ export function AppUpdateBroadcaster() {
         className="italic bg-white/60 rounded-xl border-none shadow-inner min-h-20"
       />
       <Button
-        onClick={send}
+        onClick={() => setAsking(true)}
         disabled={isSending || !title.trim()}
         className="h-11 rounded-xl italic font-headline bg-primary"
       >
         {isSending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Rocket className="mr-2 h-4 w-4" />}
         Diffuser
       </Button>
+      <ConfirmModal
+        open={asking}
+        onClose={() => setAsking(false)}
+        onConfirm={send}
+        title="Envoyer à toutes les lectrices ?"
+        description={`« ${title.trim()} » apparaîtra dans leur cloche. Une annonce envoyée ne se rattrape pas.`}
+        confirmLabel="Envoyer"
+      />
     </div>
   );
 }

@@ -922,10 +922,11 @@ export default function LibraryPage() {
                       {isAdmin && !selectMode && (
                         <button
                           onClick={(e) => { e.preventDefault(); openMasterEditor((book as any).masterBookId); }}
-                          className="absolute top-2 left-2 right-2 z-10 h-9 rounded-xl bg-primary/95 text-white shadow-lg flex items-center justify-center gap-2 text-xs font-headline italic hover:bg-primary transition-colors"
+                          className={cn("absolute left-2 z-10 h-8 w-8 rounded-full bg-primary/90 text-white shadow-md flex items-center justify-center hover:bg-primary transition-colors", excluded ? "top-11" : "top-2")}
+                          aria-label="Modifier la fiche"
                           title="Éditer la fiche partagée (admin)"
                         >
-                          {isLoadingEditBook ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Pencil className="h-3.5 w-3.5" /> Modifier la fiche</>}
+                          {isLoadingEditBook ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pencil className="h-3.5 w-3.5" />}
                         </button>
                       )}
                       {block.id === "pal" && sortMode !== "manual" && !selectMode && (
@@ -1242,9 +1243,11 @@ function MonthGroup({ label, books, isAdmin, isLoadingEditBook, openMasterEditor
               {isAdmin && !selectMode && (
                 <button
                   onClick={(e) => { e.preventDefault(); openMasterEditor(book.masterBookId); }}
-                  className="absolute top-2 left-2 right-2 z-10 h-9 rounded-xl bg-primary/95 text-white shadow-lg flex items-center justify-center gap-2 text-xs font-headline italic hover:bg-primary transition-colors"
+                  className={cn("absolute left-2 z-10 h-8 w-8 rounded-full bg-primary/90 text-white shadow-md flex items-center justify-center hover:bg-primary transition-colors", excluded ? "top-11" : "top-2")}
+                  aria-label="Modifier la fiche"
+                  title="Modifier la fiche (admin)"
                 >
-                  {isLoadingEditBook ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Pencil className="h-3.5 w-3.5" /> Modifier la fiche</>}
+                  {isLoadingEditBook ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pencil className="h-3.5 w-3.5" />}
                 </button>
               )}
               {!selectMode && (

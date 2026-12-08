@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
-import { ADMIN_EMAILS } from "@/lib/utils";
+import { getAdminDb } from "@/lib/firebase-admin";
+import { requireTeam } from "@/lib/admin-server";
 import { FieldValue } from "firebase-admin/firestore";
 import { sendPush } from "@/lib/push-server";
 
@@ -19,22 +19,8 @@ import { sendPush } from "@/lib/push-server";
  * un outil déclenché depuis l'écran admin, jamais public.
  */
 export async function POST(req: NextRequest) {
-  const authHeader = req.headers.get("authorization") || "";
-  const idToken = authHeader.replace(/^Bearer\s+/i, "");
-  if (!idToken) {
-    return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  }
-
-  try {
-    const adminAuth = await getAdminAuth();
-    const decoded = await adminAuth.verifyIdToken(idToken);
-    if (!decoded.email || !ADMIN_EMAILS.includes(decoded.email)) {
-      return NextResponse.json({ error: "Accès réservé à l'administratrice" }, { status: 403 });
-    }
-  } catch (err) {
-    console.error("[notify-actuality-followers] Token verification failed:", err);
-    return NextResponse.json({ error: "Token invalide" }, { status: 401 });
-  }
+  const who = await requireTeam(req, ["moderation"]);
+  if ("error" in who) return who.error;
 
   const body = await req.json().catch(() => null);
   const authorSlug = (body?.authorSlug || "").toString().trim();

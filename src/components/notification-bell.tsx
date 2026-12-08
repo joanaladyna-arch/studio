@@ -11,7 +11,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { MaskIcon } from "@/components/mask-icon";
-import { BookHeart, Sparkles, Rocket, ArrowRight, MessageCircleHeart, UserPlus } from "lucide-react";
+import { BookHeart, Sparkles, Rocket, ArrowRight, MessageCircleHeart, UserPlus, Mail } from "lucide-react";
 import { PushToggle } from "@/components/push-toggle";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
@@ -28,6 +28,7 @@ import { useRouter } from "next/navigation";
  *   tout le monde par l'administratrice (voir AppUpdateBroadcaster).
  * - "reco_answer" / "new_follower" : événements du Lounge, créés par la
  *   personne concernée (voir notifyUser dans lib/salon.ts).
+ * - "admin_reply" : réponse de l'équipe à un message (voir admin-messagerie.tsx).
  *
  * Temps réel : les deux écoutes sont des onSnapshot ; toute notification qui
  * arrive après le premier chargement déclenche aussi un pop-up (toast).
@@ -41,7 +42,7 @@ import { useRouter } from "next/navigation";
 
 type NotifDoc = {
   id: string;
-  type: "book_added" | "upcoming_release" | "app_update" | "reco_answer" | "new_follower";
+  type: "book_added" | "upcoming_release" | "app_update" | "reco_answer" | "new_follower" | "admin_reply";
   title: string;
   body: string;
   link?: string;
@@ -58,6 +59,7 @@ const TYPE_META: Record<NotifDoc["type"], { icon: any; className: string }> = {
   app_update: { icon: Rocket, className: "bg-amber-500/10 text-amber-600" },
   reco_answer: { icon: MessageCircleHeart, className: "bg-rose-500/10 text-rose-600" },
   new_follower: { icon: UserPlus, className: "bg-sky-500/10 text-sky-600" },
+  admin_reply: { icon: Mail, className: "bg-rose-500/10 text-rose-600" },
 };
 
 export function NotificationBell() {

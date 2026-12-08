@@ -5,7 +5,8 @@ import { useFirestore } from "@/firebase";
 import { collection, getDocs, doc, updateDoc, query, orderBy, addDoc, serverTimestamp } from "firebase/firestore";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Loader2, Flag, Clock, CheckCircle2 } from "lucide-react";
+import { Loader2, Flag, Clock, CheckCircle2, BookPlus } from "lucide-react";
+import { BookEditorModal } from "@/components/bureau/book-editor-modal";
 import { cn } from "@/lib/utils";
 
 /**
@@ -19,11 +20,12 @@ import { cn } from "@/lib/utils";
 
 type ReportStatus = "pending" | "resolved";
 
-export function MissingBookReportsQueue() {
+export function MissingBookReportsQueue({ onChanged }: { onChanged?: () => void }) {
   const db = useFirestore();
   const [reports, setReports] = useState<any[] | null>(null);
   const [activeTab, setActiveTab] = useState<ReportStatus>("pending");
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [creating, setCreating] = useState<any | null>(null);
 
   useEffect(() => {
     if (!db) return;
@@ -54,6 +56,7 @@ export function MissingBookReportsQueue() {
     try {
       await updateDoc(doc(db, "missingBookReports", id), { status, updatedAt: new Date() });
       setReports((prev) => (prev || []).map((r) => (r.id === id ? { ...r, status } : r)));
+      onChanged?.();
 
       // Prévient la lectrice qui avait signalé le livre — une seule fois
       // (notifiedAt), même si le statut est ensuite remis "en attente"
@@ -81,8 +84,8 @@ export function MissingBookReportsQueue() {
 
   return (
     <Card className="glass-card border-none bg-white/60 shadow-xl">
-      <CardHeader className="p-10 border-b border-primary/5">
-        <CardTitle className="font-headline text-3xl italic flex items-center gap-3">
+      <CardHeader className="p-5 border-b border-primary/5">
+        <CardTitle className="font-headline text-2xl italic flex items-center gap-3">
           <Flag className="h-8 w-8 text-rose" /> Livres signalés manquants
           {counts.pending > 0 && (
             <span className="h-7 min-w-7 px-2 rounded-full bg-rose-500 text-white text-xs font-bold flex items-center justify-center">
@@ -94,7 +97,7 @@ export function MissingBookReportsQueue() {
           Signalés depuis la page de recherche vide — rien n'est créé automatiquement, à toi d'ajouter la fiche.
         </CardDescription>
       </CardHeader>
-      <CardContent className="p-10 space-y-6">
+      <CardContent className="bureau-scroll max-h-[68vh] overflow-auto p-5 space-y-6">
         <div className="flex flex-wrap gap-2">
           {([
             { id: "pending" as const, label: "En attente", icon: Clock },
@@ -133,6 +136,11 @@ export function MissingBookReportsQueue() {
                 )}
                 {r.comment && <p className="text-sm italic opacity-70 whitespace-pre-line">{r.comment}</p>}
                 <div className="flex gap-2 pt-1">
+                  {activeTab === "pending" && (
+                    <Button size="sm" onClick={() => setCreating(r)} className="h-8 rounded-lg text-[10px] px-3">
+                      <BookPlus className="h-3 w-3 mr-1.5" /> Créer la fiche
+                    </Button>
+                  )}
                   {activeTab === "pending" ? (
                     <Button size="sm" variant="outline" disabled={updatingId === r.id} onClick={() => setStatus(r.id, "resolved")} className="h-8 rounded-lg text-[10px] px-3 border-primary/20">
                       <CheckCircle2 className="h-3 w-3 mr-1.5" /> Marquer comme traité
@@ -148,6 +156,11 @@ export function MissingBookReportsQueue() {
           </div>
         )}
       </CardContent>
+      <BookEditorModal
+        book={creating && { id: null, isNew: true, title: creating.title || "", author: creating.author || "" }}
+        onClose={() => setCreating(null)}
+        onSaved={() => setStatus(creating.id, "resolved")}
+      />
     </Card>
   );
 }

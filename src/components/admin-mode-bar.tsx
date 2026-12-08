@@ -62,7 +62,7 @@ export function AdminModeBar() {
     >
       {pendingCount > 0 && (
         <Link
-          href="/actualites"
+          href="/admin/actualites"
           className="h-6 min-w-6 px-1.5 rounded-full bg-rose text-primary text-[11px] font-bold flex items-center justify-center border-2 border-white shrink-0"
           title={`${pendingCount} actualité(s) à valider`}
         >

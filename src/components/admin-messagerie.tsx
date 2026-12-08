@@ -1,41 +1,45 @@
-
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useFirestore } from "@/firebase";
-import { collection, getDocs, doc, updateDoc, query, orderBy } from "firebase/firestore";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Loader2, Mail, MailOpen, Archive, Trash2, RotateCcw, Newspaper, BookX, MessageSquare } from "lucide-react";
+import { useFirestore, useUser } from "@/firebase";
+import { addDoc, collection, getDocs, doc, updateDoc, query, orderBy, serverTimestamp } from "firebase/firestore";
+import { Loader2 } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { Btn, Modal, Panel, Pill, ScrollBox, FIELD } from "@/components/bureau/ui";
 import { cn } from "@/lib/utils";
 
 /**
- * Boîte de réception des messages envoyés par les lectrices à
- * l'administratrice (bouton enveloppe sur leur page Profil). "Supprimé"
- * est un statut, pas un effacement réel — le message reste consultable
- * dans cet onglet plutôt que perdu définitivement, comme une corbeille.
+ * Boîte de réception des messages envoyés par les lectrices (bouton
+ * enveloppe sur leur page Profil). "Supprimé" est un statut, pas un
+ * effacement réel — le message reste consultable, comme une corbeille.
+ * La réponse arrive dans la cloche de la lectrice (type "admin_reply").
  */
 
 type MessageStatus = "unread" | "read" | "archived" | "deleted";
 
-const TABS: { id: MessageStatus; label: string; icon: any }[] = [
-  { id: "unread", label: "Non lu", icon: Mail },
-  { id: "read", label: "Lu", icon: MailOpen },
-  { id: "archived", label: "Archivé", icon: Archive },
-  { id: "deleted", label: "Supprimé", icon: Trash2 },
+const STATUSES: { id: MessageStatus; label: string }[] = [
+  { id: "unread", label: "Non lus" },
+  { id: "read", label: "Lus" },
+  { id: "archived", label: "Archivés" },
+  { id: "deleted", label: "Corbeille" },
 ];
 
-const TYPE_LABELS: Record<string, { label: string; icon: any }> = {
-  actualite: { label: "Actualité manquante", icon: Newspaper },
-  livre: { label: "Livre manquant", icon: BookX },
-  autre: { label: "Autre", icon: MessageSquare },
+const TYPE_LABELS: Record<string, string> = {
+  actualite: "Actualité manquante",
+  livre: "Livre manquant",
+  autre: "Autre",
 };
 
-export function AdminMessagerie() {
+export function AdminMessagerie({ showEmail = false, onChanged }: { showEmail?: boolean; onChanged?: () => void }) {
   const db = useFirestore();
+  const { user } = useUser();
+  const { toast } = useToast();
   const [messages, setMessages] = useState<any[] | null>(null);
   const [activeTab, setActiveTab] = useState<MessageStatus>("unread");
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [replyTo, setReplyTo] = useState<any | null>(null);
+  const [reply, setReply] = useState("");
+  const [sending, setSending] = useState(false);
 
   useEffect(() => {
     if (!db) return;
@@ -56,9 +60,7 @@ export function AdminMessagerie() {
     return c;
   }, [messages]);
 
-  const filtered = useMemo(() => {
-    return (messages || []).filter((m) => (m.status || "unread") === activeTab);
-  }, [messages, activeTab]);
+  const filtered = (messages || []).filter((m) => (m.status || "unread") === activeTab);
 
   const setStatus = async (id: string, status: MessageStatus) => {
     if (!db) return;
@@ -66,88 +68,141 @@ export function AdminMessagerie() {
     try {
       await updateDoc(doc(db, "adminMessages", id), { status, updatedAt: new Date() });
       setMessages((prev) => (prev || []).map((m) => (m.id === id ? { ...m, status } : m)));
+      onChanged?.();
     } catch (err) {
       console.error("Update Message Status Error:", err);
+      toast({ variant: "destructive", title: "Changement non enregistré" });
     } finally {
       setUpdatingId(null);
     }
   };
 
-  return (
-    <Card className="glass-card border-none bg-white/60 shadow-xl">
-      <CardHeader className="p-10 border-b border-primary/5">
-        <CardTitle className="font-headline text-3xl italic flex items-center gap-3">
-          <Mail className="h-8 w-8 text-primary" /> Messagerie
-          {counts.unread > 0 && (
-            <span className="h-7 min-w-7 px-2 rounded-full bg-rose-500 text-white text-xs font-bold flex items-center justify-center">
-              {counts.unread}
-            </span>
-          )}
-        </CardTitle>
-        <CardDescription className="italic">Messages envoyés par les lectrices depuis leur page Profil (actualité ou livre manquant, ou autre demande).</CardDescription>
-      </CardHeader>
-      <CardContent className="p-10 space-y-6">
-        <div className="flex flex-wrap gap-2">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={cn(
-                "h-10 px-4 rounded-2xl italic font-headline text-sm transition-all flex items-center gap-2",
-                activeTab === tab.id ? "bg-primary text-white shadow-lg" : "bg-white/60 text-primary/60 hover:bg-white"
-              )}
-            >
-              <tab.icon className="h-4 w-4" /> {tab.label} ({counts[tab.id]})
-            </button>
-          ))}
-        </div>
+  const sendReply = async () => {
+    const text = reply.trim();
+    if (!db || !user || !replyTo?.userId || !text) return;
+    setSending(true);
+    try {
+      const ref = await addDoc(collection(db, "notifications"), {
+        type: "admin_reply",
+        title: "Réponse de Lisoria",
+        body: text,
+        targetUid: replyTo.userId,
+        fromUid: user.uid,
+        read: false,
+        createdAt: serverTimestamp(),
+      });
+      // La notification sur le téléphone est un plus : son échec ne bloque rien.
+      user.getIdToken()
+        .then((token) =>
+          fetch("/api/push/notify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ notificationId: ref.id }),
+          })
+        )
+        .catch((err) => console.error("Push Reply Error:", err));
+      const id = replyTo.id;
+      setReplyTo(null);
+      setReply("");
+      toast({ title: "Réponse envoyée", description: "Elle apparaît dans la cloche de la lectrice." });
+      await updateDoc(doc(db, "adminMessages", id), { status: "read", reply: text, repliedAt: serverTimestamp() });
+      setMessages((prev) => (prev || []).map((m) => (m.id === id ? { ...m, status: "read", reply: text } : m)));
+      onChanged?.();
+    } catch (err) {
+      console.error("Send Reply Error:", err);
+      toast({ variant: "destructive", title: "Réponse non envoyée", description: "Les règles Firebase l'autorisent-elles ?" });
+    } finally {
+      setSending(false);
+    }
+  };
 
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        {STATUSES.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            aria-pressed={activeTab === s.id}
+            onClick={() => setActiveTab(s.id)}
+            className={cn(
+              "min-h-11 rounded-lg px-4 text-sm",
+              activeTab === s.id ? "bg-[#19232e] text-white" : "border border-[#cfc3b5] bg-white"
+            )}
+          >
+            {s.label} ({counts[s.id]})
+          </button>
+        ))}
+      </div>
+
+      <Panel>
         {messages === null ? (
           <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin opacity-40" /></div>
         ) : filtered.length === 0 ? (
-          <p className="text-sm italic opacity-50 text-center py-10">Aucun message dans cette catégorie.</p>
+          <p className="p-8 text-center italic text-[#5c5148]">Aucun message dans cette catégorie.</p>
         ) : (
-          <div className="space-y-3">
-            {filtered.map((m) => {
-              const typeInfo = TYPE_LABELS[m.type] || TYPE_LABELS.autre;
-              return (
-                <div key={m.id} className="rounded-2xl bg-white/40 p-5 space-y-3">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-primary/60 flex items-center gap-2">
-                      <typeInfo.icon className="h-3.5 w-3.5" /> {typeInfo.label}
-                    </span>
-                    <span className="text-[10px] opacity-40">
-                      {m.userName || m.userEmail || "Lectrice"} · {m.createdAt?.toDate ? m.createdAt.toDate().toLocaleDateString('fr-FR') : ""}
+          <ScrollBox>
+            <ul>
+              {filtered.map((m) => (
+                <li key={m.id} className="space-y-2 border-b border-[#efe7dd] p-5 last:border-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Pill>{TYPE_LABELS[m.type] || TYPE_LABELS.autre}</Pill>
+                    <span className="text-[13px] text-[#5c5148]">
+                      {m.userName || "Lectrice"}
+                      {showEmail && m.userEmail ? ` · ${m.userEmail}` : ""}
+                      {m.createdAt?.toDate ? ` · ${m.createdAt.toDate().toLocaleDateString("fr-FR")}` : ""}
                     </span>
                   </div>
-                  <p className="text-sm italic leading-relaxed whitespace-pre-line">{m.content}</p>
-                  <div className="flex gap-2 flex-wrap pt-1">
-                    {activeTab !== "read" && (
-                      <Button size="sm" variant="outline" disabled={updatingId === m.id} onClick={() => setStatus(m.id, "read")} className="h-8 rounded-lg text-[10px] px-3 border-primary/20">
-                        <MailOpen className="h-3 w-3 mr-1.5" /> Marquer lu
-                      </Button>
+                  <p className="whitespace-pre-line leading-relaxed">{m.content}</p>
+                  {m.reply && (
+                    <p className="whitespace-pre-line rounded-lg bg-[#f4ece2] px-3 py-2 text-sm">Ta réponse : {m.reply}</p>
+                  )}
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {m.userId && (
+                      <Btn variant="dark" onClick={() => { setReplyTo(m); setReply(""); }}>Répondre</Btn>
                     )}
-                    {activeTab !== "archived" && (
-                      <Button size="sm" variant="outline" disabled={updatingId === m.id} onClick={() => setStatus(m.id, "archived")} className="h-8 rounded-lg text-[10px] px-3 border-primary/20">
-                        <Archive className="h-3 w-3 mr-1.5" /> Archiver
-                      </Button>
+                    {activeTab === "unread" && (
+                      <Btn disabled={updatingId === m.id} onClick={() => setStatus(m.id, "read")}>Marquer lu</Btn>
+                    )}
+                    {activeTab !== "archived" && activeTab !== "deleted" && (
+                      <Btn disabled={updatingId === m.id} onClick={() => setStatus(m.id, "archived")}>Archiver</Btn>
                     )}
                     {activeTab !== "deleted" ? (
-                      <Button size="sm" variant="outline" disabled={updatingId === m.id} onClick={() => setStatus(m.id, "deleted")} className="h-8 rounded-lg text-[10px] px-3 border-destructive/20 text-destructive">
-                        <Trash2 className="h-3 w-3 mr-1.5" /> Supprimer
-                      </Button>
+                      <Btn variant="danger" disabled={updatingId === m.id} onClick={() => setStatus(m.id, "deleted")}>Mettre à la corbeille</Btn>
                     ) : (
-                      <Button size="sm" variant="outline" disabled={updatingId === m.id} onClick={() => setStatus(m.id, "unread")} className="h-8 rounded-lg text-[10px] px-3 border-primary/20">
-                        <RotateCcw className="h-3 w-3 mr-1.5" /> Restaurer
-                      </Button>
+                      <Btn disabled={updatingId === m.id} onClick={() => setStatus(m.id, "unread")}>Restaurer</Btn>
                     )}
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                </li>
+              ))}
+            </ul>
+          </ScrollBox>
         )}
-      </CardContent>
-    </Card>
+      </Panel>
+
+      <Modal
+        open={!!replyTo}
+        onClose={() => setReplyTo(null)}
+        title={`Répondre à ${replyTo?.userName || "cette lectrice"}`}
+        description="Ta réponse arrive dans sa cloche, dans l'application."
+        className="max-w-lg"
+      >
+        <p className="bureau-scroll max-h-32 overflow-auto whitespace-pre-line rounded-lg bg-[#f4ece2] p-3 text-sm">{replyTo?.content}</p>
+        <textarea
+          value={reply}
+          onChange={(e) => setReply(e.target.value)}
+          rows={5}
+          maxLength={600}
+          aria-label="Ta réponse"
+          className={cn(FIELD, "w-full py-2")}
+        />
+        <div className="flex justify-end gap-2">
+          <Btn onClick={() => setReplyTo(null)}>Annuler</Btn>
+          <Btn variant="dark" onClick={sendReply} disabled={sending || !reply.trim()}>
+            {sending ? "Envoi…" : "Envoyer"}
+          </Btn>
+        </div>
+      </Modal>
+    </div>
   );
 }

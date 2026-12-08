@@ -112,15 +112,15 @@ export function AdminAnalytics() {
 
   return (
     <Card className="glass-card border-none bg-white/60 shadow-xl">
-      <CardHeader className="p-10 border-b border-primary/5">
-        <CardTitle className="font-headline text-3xl italic flex items-center gap-3">
+      <CardHeader className="p-5 border-b border-primary/5">
+        <CardTitle className="font-headline text-2xl italic flex items-center gap-3">
           <TrendingUp className="h-8 w-8 text-primary" /> Tableau de bord
         </CardTitle>
         <CardDescription className="italic">
           Qui utilise Lisoria · Quelles recherches sont faites · Quels livres enrichir en priorité
         </CardDescription>
       </CardHeader>
-      <CardContent className="p-10 space-y-6">
+      <CardContent className="p-5 space-y-6">
 
         {/* Tabs */}
         <div className="flex gap-2">
@@ -167,7 +167,7 @@ export function AdminAnalytics() {
                   <div className="grid grid-cols-[1fr_1fr_80px_100px] gap-0 px-5 py-3 bg-primary/5 text-[10px] uppercase font-bold tracking-widest opacity-60">
                     <span>Nom</span><span>Email</span><span className="text-center">Livres</span><span className="text-right">Inscrite le</span>
                   </div>
-                  <div className="divide-y divide-primary/5 max-h-96 overflow-y-auto">
+                  <div className="divide-y divide-primary/5 max-h-[55vh] overflow-y-auto bureau-scroll">
                     {users.map((u) => (
                       <div key={u.id} className="grid grid-cols-[1fr_1fr_80px_100px] gap-0 px-5 py-3 items-center hover:bg-primary/3 transition-colors">
                         <span className="font-headline italic truncate pr-2">{u.name}</span>
@@ -214,7 +214,7 @@ export function AdminAnalytics() {
                     </div>
                     <p className="text-xs italic opacity-50">Ces livres ont été cherchés mais pas trouvés — enrichis la base avec ces titres.</p>
                     <div className="rounded-2xl border border-rose-100 bg-rose-50/40 overflow-hidden">
-                      <div className="divide-y divide-rose-100 max-h-60 overflow-y-auto">
+                      <div className="divide-y divide-rose-100 max-h-60 overflow-y-auto bureau-scroll">
                         {noResultSearches.map((s) => (
                           <div key={s.query} className="flex items-center justify-between px-5 py-3">
                             <span className="font-headline italic">{s.query}</span>
@@ -235,7 +235,7 @@ export function AdminAnalytics() {
                     <h4 className="font-headline italic text-lg">Top recherches</h4>
                   </div>
                   <div className="rounded-2xl border border-primary/5 bg-white/40 overflow-hidden">
-                    <div className="divide-y divide-primary/5 max-h-72 overflow-y-auto">
+                    <div className="divide-y divide-primary/5 max-h-72 overflow-y-auto bureau-scroll">
                       {topSearches.map((s, i) => (
                         <div key={s.query} className="flex items-center gap-3 px-5 py-3">
                           <span className="text-xs font-bold opacity-30 w-5">{i + 1}</span>

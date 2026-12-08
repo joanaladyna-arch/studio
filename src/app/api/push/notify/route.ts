@@ -10,7 +10,7 @@ import { sendPush } from "@/lib/push-server";
  * (fromUid) ou l'administratrice ; chaque notification n'est poussée
  * qu'une seule fois (champ pushed).
  */
-const PUSHABLE = ["reco_answer", "new_follower"];
+const PUSHABLE = ["reco_answer", "new_follower", "admin_reply"];
 
 export async function POST(req: NextRequest) {
   const idToken = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");

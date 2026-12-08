@@ -6,7 +6,8 @@ import { LEGAL_ROUTES } from "@/components/auth-guard";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
-import { cn, ADMIN_EMAILS } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { useAdminRole } from "@/hooks/use-admin-role";
 import { MaskIcon } from "@/components/mask-icon";
 import { useSeasonalLogo } from "@/lib/seasonal-logo";
 import { useAuth, useUser, useFirestore } from "@/firebase";
@@ -97,12 +98,11 @@ export function Navigation() {
     })();
   }, [db, user]);
 
-  // "Admin" n'apparaît que pour le(s) email(s) autorisé(s) — la page
-  // /admin existe mais ne doit être visible que pour Joana. Elle n'est
-  // volontairement pas personnalisable ici, pour éviter de se couper
-  // accidentellement l'accès à l'écran qui permet justement de gérer
-  // cette personnalisation.
-  const isAdmin = !!(user?.email && ADMIN_EMAILS.includes(user.email));
+  // "Admin" n'apparaît que pour la propriétaire et les membres de l'équipe.
+  // Le lien n'est volontairement pas personnalisable, pour ne pas se couper
+  // l'accès à l'écran qui permet justement de gérer cette personnalisation.
+  const { role: adminRole, needsVerification } = useAdminRole();
+  const isAdmin = !!adminRole || needsVerification;
   const visibleNavItems = navItems
     .map((item) => ({
       ...item,

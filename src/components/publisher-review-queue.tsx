@@ -72,8 +72,8 @@ export function PublisherReviewQueue() {
 
   return (
     <Card className="glass-card border-none bg-white/60 shadow-xl">
-      <CardHeader className="p-10 border-b border-primary/5">
-        <CardTitle className="font-headline text-3xl italic flex items-center gap-3">
+      <CardHeader className="p-5 border-b border-primary/5">
+        <CardTitle className="font-headline text-2xl italic flex items-center gap-3">
           <Building2 className="h-8 w-8 text-primary" /> Propositions éditeurs
           {counts.pending > 0 && (
             <span className="h-7 min-w-7 px-2 rounded-full bg-rose-500 text-white text-xs font-bold flex items-center justify-center">
@@ -83,7 +83,7 @@ export function PublisherReviewQueue() {
         </CardTitle>
         <CardDescription className="italic">Livres et actualités proposés par des maisons d'édition — rien ne devient public automatiquement.</CardDescription>
       </CardHeader>
-      <CardContent className="p-10 space-y-6">
+      <CardContent className="bureau-scroll max-h-[68vh] overflow-auto p-5 space-y-6">
         <div className="flex flex-wrap gap-2">
           {TABS.map((tab) => (
             <button
